@@ -136,12 +136,44 @@ describe('dueProducts', () => {
     expect(dueProducts(purchases, none, now).map((p) => p.productKey)).toEqual(['cafe', 'riz', 'lait']);
   });
 
-  it('5 propositions au plus', () => {
-    const purchases = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].flatMap((productKey) => [
-      { productKey, at: at(10, 1) },
-      { productKey, at: at(10, 8) },
+  it('5 propositions au plus, dans un ordre stable à égalité', () => {
+    const purchases = ['g', 'f', 'e', 'd', 'c', 'b', 'a'].flatMap((productKey) => [
+      { productKey, at: at(11, 1) },
+      { productKey, at: at(11, 8) },
     ]);
-    expect(dueProducts(purchases, none, now)).toHaveLength(5);
+    expect(dueProducts(purchases, none, now).map((p) => p.productKey)).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+
+  it('à retard égal, le plus récemment acheté d’abord', () => {
+    const purchases = [
+      { productKey: 'a', at: at(11, 1) },
+      { productKey: 'a', at: at(11, 8) }, // 7 jours, 15 écoulés
+      { productKey: 'b', at: at(11, 9) },
+      { productKey: 'b', at: at(11, 16) }, // 7 jours, 7 écoulés
+      { productKey: 'c', at: at(11, 2) },
+      { productKey: 'c', at: at(11, 9) }, // 7 jours, 14 écoulés
+    ];
+    expect(dueProducts(purchases, none, now).map((p) => p.productKey)).toEqual(['a', 'c', 'b']);
+  });
+
+  it('ne propose plus un produit qu’on semble avoir cessé d’acheter', () => {
+    // Lait tous les 7 jours, dernier achat le 14 novembre : proposé jusqu'à 21 jours de retard.
+    expect(dueProducts(lait, none, at(12, 5))).toHaveLength(1);
+    expect(dueProducts(lait, none, at(12, 6))).toEqual([]);
+    expect(dueProducts(lait, none, at(11, 14, 12, 0, 2027))).toEqual([]);
+  });
+
+  it('deux achats le même jour dans deux listes ne raccourcissent pas le rythme', () => {
+    const purchases = [
+      { productKey: 'pain', at: at(11, 9, 8) }, // lundi matin, liste A
+      { productKey: 'pain', at: at(11, 9, 18) }, // lundi soir, liste B
+      { productKey: 'pain', at: at(11, 16, 8) },
+    ];
+    // Rythme hebdomadaire : pas proposé 4 jours après, proposé 7 jours après.
+    expect(dueProducts(purchases, none, at(11, 20))).toEqual([]);
+    expect(dueProducts(purchases, none, at(11, 23))).toEqual([
+      { productKey: 'pain', lastAt: at(11, 16, 8), averageIntervalDays: 7 },
+    ]);
   });
 
   it('deux achats le même jour ne font pas un produit « tous les 0 jours »', () => {

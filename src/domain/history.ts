@@ -5,39 +5,52 @@ export interface ProductStats {
   count: number;
   firstAt: number;
   lastAt: number;
-  /** Nombre moyen de jours entre deux achats ; `null` s'il n'y a qu'un achat. */
+  /**
+   * Nombre moyen de jours entre deux jours d'achat ; `null` si le produit n'a été acheté qu'un jour.
+   * Plusieurs achats le même jour (deux listes, deux magasins) comptent pour un seul.
+   */
   averageIntervalDays: number | null;
 }
 
 /** Statistiques par produit, du plus récemment acheté au plus ancien. */
 export function productStats(purchases: Iterable<{ productKey: string; at: number }>): ProductStats[] {
-  const byProduct = new Map<string, { count: number; firstAt: number; lastAt: number }>();
+  const byProduct = new Map<string, { count: number; firstAt: number; lastAt: number; days: Set<number> }>();
   for (const { productKey, at } of purchases) {
     const s = byProduct.get(productKey);
-    if (!s) byProduct.set(productKey, { count: 1, firstAt: at, lastAt: at });
+    if (!s) byProduct.set(productKey, { count: 1, firstAt: at, lastAt: at, days: new Set([localDay(at)]) });
     else {
       s.count++;
       s.firstAt = Math.min(s.firstAt, at);
       s.lastAt = Math.max(s.lastAt, at);
+      s.days.add(localDay(at));
     }
   }
   return [...byProduct]
-    .map(([productKey, s]) => ({
+    .map(([productKey, { days, ...s }]) => ({
       productKey,
       ...s,
-      averageIntervalDays: s.count > 1 ? (s.lastAt - s.firstAt) / DAY / (s.count - 1) : null,
+      averageIntervalDays:
+        days.size > 1 ? calendarDaysBetween(s.firstAt, s.lastAt) / (days.size - 1) : null,
     }))
     .sort((a, b) => b.lastAt - a.lastAt);
 }
 
+/** Début du jour (heure locale) contenant cet instant. */
+function localDay(t: number): number {
+  const d = new Date(t);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
 /** Nombre de jours calendaires entre deux instants (heure locale) : hier à 23 h → aujourd'hui à 1 h = 1. */
 export function calendarDaysBetween(from: number, to: number): number {
-  const start = (t: number) => {
-    const d = new Date(t);
-    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  };
-  return Math.round((start(to) - start(from)) / DAY);
+  return Math.round((localDay(to) - localDay(from)) / DAY);
 }
+
+/**
+ * Au-delà de ce retard (en nombre d'intervalles habituels), le produit n'est plus proposé :
+ * on a sans doute cessé d'en acheter, il ne doit pas occuper une place indéfiniment.
+ */
+export const ABANDONED_AFTER = 3;
 
 export interface DueProduct {
   productKey: string;
@@ -47,8 +60,9 @@ export interface DueProduct {
 
 /**
  * « Bientôt à racheter » : produits achetés au moins deux fois dont l'intervalle habituel
- * (arrondi au jour) est atteint, hors ceux déjà dans la liste. Les plus en retard
- * par rapport à leur propre rythme d'abord.
+ * (arrondi au jour) est atteint, hors ceux déjà dans la liste et ceux qu'on semble avoir cessé
+ * d'acheter (plus de `ABANDONED_AFTER` intervalles de retard). Les plus en retard par rapport
+ * à leur propre rythme d'abord ; à égalité, le plus récemment acheté, puis par clé.
  */
 export function dueProducts(
   purchases: Iterable<{ productKey: string; at: number }>,
@@ -63,10 +77,15 @@ export function dueProducts(
       // Deux achats le même jour ne donnent pas de rythme.
       if (interval < 1) return [];
       const elapsed = calendarDaysBetween(lastAt, now);
-      if (elapsed < interval) return [];
+      if (elapsed < interval || elapsed > ABANDONED_AFTER * interval) return [];
       return [{ due: { productKey, lastAt, averageIntervalDays }, lateness: elapsed / averageIntervalDays }];
     })
-    .sort((a, b) => b.lateness - a.lateness)
+    .sort(
+      (a, b) =>
+        b.lateness - a.lateness ||
+        b.due.lastAt - a.due.lastAt ||
+        (a.due.productKey < b.due.productKey ? -1 : a.due.productKey > b.due.productKey ? 1 : 0),
+    )
     .slice(0, limit)
     .map(({ due }) => due);
 }
