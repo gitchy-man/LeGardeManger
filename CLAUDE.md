@@ -21,7 +21,7 @@ Une étape = une version livrée (`npm version x.y.0 --no-git-tag-version`), cha
 
 - **A, seul, données sur l'appareil** : A0 squelette PWA ✅, A1 listes/articles/suggestions ✅,
   A2 mode courses ✅, A3 historique ✅, A4 hors ligne complet + export/import JSON ✅,
-  A5 « bientôt à racheter » (en cours).
+  A5 « bientôt à racheter » ✅.
   Ensuite : pause de quelques semaines d'usage réel avant la version B.
 - **B, comptes et synchro (l'utilisateur seul, plusieurs appareils)** : choisir le serveur à ce moment-là
   (Firebase, Supabase ou auto-hébergé type PocketBase) ; migration des données locales via l'import.
