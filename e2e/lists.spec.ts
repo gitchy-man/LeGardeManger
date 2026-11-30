@@ -7,7 +7,7 @@ const nameInput = (page: Page) => page.getByRole('textbox', { name: 'Article' })
 const noteInput = (page: Page) => page.getByRole('textbox', { name: 'Note', exact: true });
 
 async function openCourses(page: Page) {
-  await page.goto('/');
+  await page.goto('./');
   await page.getByRole('link', { name: /Courses/ }).click();
   await expect(page.getByRole('heading', { name: 'Courses' })).toBeVisible();
 }
@@ -19,7 +19,7 @@ async function add(page: Page, name: string, note = '') {
 }
 
 test('au premier lancement, une liste « Courses » vide est prête', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('./');
   await expect(page.getByRole('link', { name: /Courses\s*vide/ })).toBeVisible();
 });
 

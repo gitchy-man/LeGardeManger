@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test('en mode avion : ajouter, cocher, valider, consulter l’historique', async ({ page, context }) => {
-  await page.goto('/');
+  await page.goto('./');
   await page.evaluate(() => navigator.serviceWorker.ready);
   await context.setOffline(true);
   await page.reload();
@@ -20,6 +20,6 @@ test('en mode avion : ajouter, cocher, valider, consulter l’historique', async
   await page.reload();
   await expect(page.getByRole('list', { name: 'Articles' }).getByRole('listitem')).toHaveText([/Sel/]);
 
-  await page.goto('/#/historique');
+  await page.goto('./#/historique');
   await expect(page.getByRole('list', { name: 'Séances' })).toContainText('Lait');
 });

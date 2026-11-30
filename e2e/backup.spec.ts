@@ -11,7 +11,7 @@ test.beforeEach(async ({ context }) => {
 const items = (page: Page) => page.getByRole('list', { name: 'Articles' }).getByRole('listitem');
 
 async function openBackup(page: Page) {
-  await page.goto('/');
+  await page.goto('./');
   await page.getByRole('link', { name: 'Sauvegarde' }).click();
   await expect(page.getByRole('heading', { name: 'Sauvegarde' })).toBeVisible();
 }
@@ -22,7 +22,7 @@ async function importFile(page: Page, file: string | { name: string; mimeType: s
 
 test('exporter, puis importer sur un autre téléphone, redonne la liste et l’historique', async ({ page, browser }) => {
   // Premier téléphone : Lait et Sel à acheter, Pâtes déjà achetées.
-  await page.goto('/');
+  await page.goto('./');
   await page.getByRole('link', { name: /Courses/ }).click();
   const input = page.getByRole('textbox', { name: 'Article' });
   for (const name of ['Lait', 'Sel', 'Pâtes']) {
@@ -52,11 +52,11 @@ test('exporter, puis importer sur un autre téléphone, redonne la liste et l’
   await importFile(phone, file);
   await expect(phone.getByRole('status')).toHaveText('Import terminé. Ajouté : 2 articles, 1 séance.');
 
-  await phone.goto('/');
+  await phone.goto('./');
   await expect(phone.getByRole('link', { name: /Courses/ })).toHaveCount(1);
   await phone.getByRole('link', { name: /Courses/ }).click();
   await expect(items(phone)).toHaveText([/Lait/, /Sel/]);
-  await phone.goto('/#/historique');
+  await phone.goto('./#/historique');
   await expect(phone.getByRole('list', { name: 'Séances' })).toContainText('Pâtes');
 
   // Réimporter le même fichier n'ajoute rien.
@@ -82,6 +82,6 @@ test('annuler la confirmation n’importe rien', async ({ page }) => {
   page.once('dialog', (dialog) => void dialog.dismiss());
   await importFile(page, { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
   await expect(page.getByRole('status')).toHaveText('Import annulé.');
-  await page.goto('/');
+  await page.goto('./');
   await expect(page.getByRole('link', { name: /Brico/ })).toHaveCount(0);
 });

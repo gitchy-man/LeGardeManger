@@ -26,7 +26,10 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npx playwright install --with-deps chromium
+      # Les tests Playwright tournent sur la build publiée, avec le sous-chemin de GitHub Pages.
       - run: npm run test:e2e
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/
       - run: npm run build
         env:
           BASE_PATH: /${{ github.event.repository.name }}/

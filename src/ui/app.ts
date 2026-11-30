@@ -293,8 +293,13 @@ export function startApp(root: HTMLElement, store: Store, version: string): () =
       }
       say(importMessage(await store.importData(backup)));
     } catch (error) {
-      if (!(error instanceof InvalidBackupError)) throw error;
-      say(error.message);
+      if (error instanceof InvalidBackupError) {
+        say(error.message);
+      } else {
+        // Échec d'écriture (place insuffisante…) : la transaction est annulée en bloc.
+        console.error(error);
+        say('L’import a échoué, rien n’a été modifié. Libérez de la place sur le téléphone puis recommencez.');
+      }
     }
     draw();
   }

@@ -56,16 +56,46 @@ function isObject(value: unknown): value is Raw {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** « manquant » si le champ est absent, « invalide » s'il est là mais inutilisable. */
+function bad(record: Raw, field: string, where: string): never {
+  fail(`${where} : « ${field} » ${record[field] === undefined ? 'manquant' : 'invalide'}`);
+}
+
 function str(record: Raw, field: string, where: string): string {
   const value = record[field];
-  if (typeof value !== 'string') fail(`${where} : « ${field} » manquant`);
+  if (typeof value !== 'string') bad(record, field, where);
   return value;
 }
 
-function num(record: Raw, field: string, where: string): number {
-  const value = record[field];
-  if (typeof value !== 'number' || !Number.isFinite(value)) fail(`${where} : « ${field} » manquant`);
+/** Texte qui doit contenir au moins une lettre ou un chiffre (nom de liste). */
+function name(record: Raw, field: string, where: string): string {
+  const value = str(record, field, where);
+  if (!productKey(value)) bad(record, field, where);
   return value;
+}
+
+/** Clé de produit, renormalisée : « Lait » devient « lait » ; une clé vide est refusée. */
+function key(record: Raw, field: string, where: string): string {
+  const value = productKey(str(record, field, where));
+  if (!value) bad(record, field, where);
+  return value;
+}
+
+/** Plus grand écart accepté par `Date` (± 100 millions de jours autour de 1970). */
+const MAX_TIME = 8.64e15;
+
+/** Date en millisecondes, dans la plage de `Date` : sinon l'affichage de l'historique planterait. */
+function date(record: Raw, field: string, where: string): number {
+  const value = record[field];
+  if (!Number.isInteger(value) || Math.abs(value as number) > MAX_TIME) bad(record, field, where);
+  return value as number;
+}
+
+/** Nombre entier positif ou nul. */
+function count(record: Raw, field: string, where: string): number {
+  const value = record[field];
+  if (!Number.isInteger(value) || (value as number) < 0) bad(record, field, where);
+  return value as number;
 }
 
 function records<T>(backup: Raw, field: keyof BackupData, read: (r: Raw, where: string) => T): T[] {
@@ -88,10 +118,15 @@ export function parseBackup(text: string): Backup {
   } catch {
     throw new InvalidBackupError(notOurs);
   }
-  if (!isObject(raw) || raw.application !== APPLICATION || typeof raw.format !== 'number') {
+  if (
+    !isObject(raw) ||
+    raw.application !== APPLICATION ||
+    !Number.isInteger(raw.format) ||
+    (raw.format as number) < 1
+  ) {
     throw new InvalidBackupError(notOurs);
   }
-  if (raw.format > BACKUP_FORMAT) {
+  if ((raw.format as number) > BACKUP_FORMAT) {
     throw new InvalidBackupError(
       'Cette sauvegarde vient d’une version plus récente : mettez l’appli à jour puis recommencez.',
     );
@@ -99,45 +134,48 @@ export function parseBackup(text: string): Backup {
 
   return {
     application: APPLICATION,
-    format: raw.format,
+    format: raw.format as number,
     appVersion: typeof raw.appVersion === 'string' ? raw.appVersion : '',
-    exportedAt: typeof raw.exportedAt === 'number' ? raw.exportedAt : 0,
+    exportedAt:
+      Number.isInteger(raw.exportedAt) && Math.abs(raw.exportedAt as number) <= MAX_TIME
+        ? (raw.exportedAt as number)
+        : 0,
     lists: records(raw, 'lists', (r, w) => ({
       id: str(r, 'id', w),
-      name: str(r, 'name', w),
-      createdAt: num(r, 'createdAt', w),
+      name: name(r, 'name', w),
+      createdAt: date(r, 'createdAt', w),
     })),
-    products: records(raw, 'products', (r, w) => ({
-      key: str(r, 'key', w),
-      label: str(r, 'label', w),
-      createdAt: num(r, 'createdAt', w),
-    })),
+    products: records(raw, 'products', (r, w) => {
+      const k = key(r, 'key', w);
+      // Un nom vide est remplacé par celui qu'on déduit de la clé.
+      return { key: k, label: cleanLabel(str(r, 'label', w)) || cleanLabel(k), createdAt: date(r, 'createdAt', w) };
+    }),
     items: records(raw, 'items', (r, w) => {
       const item: Item = {
         id: str(r, 'id', w),
         listId: str(r, 'listId', w),
-        productKey: str(r, 'productKey', w),
+        productKey: key(r, 'productKey', w),
         note: str(r, 'note', w),
-        addedAt: num(r, 'addedAt', w),
+        addedAt: date(r, 'addedAt', w),
       };
-      if (r.checkedAt !== undefined) item.checkedAt = num(r, 'checkedAt', w);
+      if (r.checkedAt !== undefined) item.checkedAt = date(r, 'checkedAt', w);
       return item;
     }),
     sessions: records(raw, 'sessions', (r, w) => ({
       id: str(r, 'id', w),
       listId: str(r, 'listId', w),
       listName: str(r, 'listName', w),
-      finishedAt: num(r, 'finishedAt', w),
-      count: num(r, 'count', w),
+      finishedAt: date(r, 'finishedAt', w),
+      count: count(r, 'count', w),
     })),
     purchases: records(raw, 'purchases', (r, w) => ({
       id: str(r, 'id', w),
       sessionId: str(r, 'sessionId', w),
       listId: str(r, 'listId', w),
-      productKey: str(r, 'productKey', w),
+      productKey: key(r, 'productKey', w),
       note: str(r, 'note', w),
-      at: num(r, 'at', w),
-      addedAt: num(r, 'addedAt', w),
+      at: date(r, 'at', w),
+      addedAt: date(r, 'addedAt', w),
     })),
   };
 }
@@ -149,7 +187,9 @@ export function parseBackup(text: string): Backup {
  * - un produit déjà connu garde son nom ;
  * - une liste est reconnue par son id, sinon par son nom normalisé (la liste « Courses »
  *   de deux téléphones n'en fait qu'une) ;
- * - articles, séances et achats sont rattachés à la liste retenue et ignorés s'ils existent déjà.
+ * - articles, séances et achats sont rattachés à la liste retenue et ignorés s'ils existent déjà ;
+ * - un article dont la liste n'existe ni dans le fichier ni sur l'appareil est ignoré (il serait
+ *   invisible). Les séances et achats sont gardés : l'historique survit à la suppression d'une liste.
  */
 export function planImport(
   existing: BackupData,
@@ -185,7 +225,8 @@ export function planImport(
 
   const knownItems = new Set(existing.items.map((i) => i.id));
   for (const item of incoming.items) {
-    const listId = listOf(item.listId);
+    const listId = listIds.get(item.listId) ?? (knownListIds.has(item.listId) ? item.listId : undefined);
+    if (listId === undefined) continue;
     const id = itemId(listId, item.productKey);
     if (knownItems.has(id)) continue;
     knownItems.add(id);

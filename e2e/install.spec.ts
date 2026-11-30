@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
 
 test("la page s'affiche avec le titre", async ({ page }) => {
-  await page.goto('/');
+  await page.goto('./');
   await expect(page.getByRole('heading', { name: 'Mes listes' })).toBeVisible();
 });
 
 test('le manifest permet une installation', async ({ page, request }) => {
-  await page.goto('/');
+  await page.goto('./');
   const href = await page.locator('link[rel="manifest"]').getAttribute('href');
   expect(href).toBeTruthy();
   const manifest = await (await request.get(href!)).json();
@@ -21,7 +21,7 @@ test('le manifest permet une installation', async ({ page, request }) => {
 });
 
 test("l'appli s'ouvre hors ligne une fois chargée", async ({ page, context }) => {
-  await page.goto('/');
+  await page.goto('./');
   await page.evaluate(() => navigator.serviceWorker.ready);
   await context.setOffline(true);
   await page.reload();

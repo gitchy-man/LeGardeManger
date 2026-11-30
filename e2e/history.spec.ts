@@ -5,7 +5,7 @@ const day = (d: number, hour = 18) => new Date(2026, 10, d, hour, 30); // novemb
 
 async function shop(page: Page, list: string, names: string[], when: Date) {
   await page.clock.setSystemTime(when);
-  await page.goto('/');
+  await page.goto('./');
   await page.getByRole('link', { name: new RegExp(list) }).click();
   const input = page.getByRole('textbox', { name: 'Article' });
   for (const name of names) {
@@ -22,7 +22,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('historique vide au départ', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('./');
   await page.getByRole('link', { name: 'Historique' }).click();
   await expect(page.getByText('Aucun achat pour l’instant.')).toBeVisible();
 });
@@ -36,7 +36,7 @@ test('les séances, de la plus récente à la plus ancienne, toutes listes confo
   await shop(page, 'Apéro', ['Chips'], day(22));
 
   await page.clock.setSystemTime(day(23, 10));
-  await page.goto('/#/historique');
+  await page.goto('./#/historique');
   const sessions = page.getByRole('list', { name: 'Séances' }).getByRole('listitem').filter({ has: page.getByRole('heading') });
   await expect(sessions).toHaveCount(2);
   await expect(sessions.nth(0)).toContainText('Hier à 18:30');
@@ -53,7 +53,7 @@ test('les produits : nombre d’achats, dernier achat et fréquence', async ({ p
   await shop(page, 'Courses', ['Lait'], day(21));
 
   await page.clock.setSystemTime(day(23, 10));
-  await page.goto('/#/historique');
+  await page.goto('./#/historique');
   await page.getByRole('link', { name: 'Produits' }).click();
 
   const products = page.getByRole('list', { name: 'Produits achetés' }).getByRole('listitem');
@@ -78,14 +78,14 @@ test('les produits : nombre d’achats, dernier achat et fréquence', async ({ p
 test('une variante du nom compte pour le même produit', async ({ page }) => {
   await shop(page, 'Courses', ['Pâtes'], day(1));
   await page.clock.setSystemTime(day(5));
-  await page.goto('/');
+  await page.goto('./');
   await page.getByRole('link', { name: /Courses/ }).click();
   await page.getByRole('textbox', { name: 'Article' }).fill('PATES ');
   await page.getByRole('textbox', { name: 'Article' }).press('Enter');
   await page.getByRole('checkbox', { name: 'Pâtes' }).check();
   await page.getByRole('button', { name: /Courses terminées/ }).click();
 
-  await page.goto('/#/historique/produits');
+  await page.goto('./#/historique/produits');
   const products = page.getByRole('list', { name: 'Produits achetés' }).getByRole('listitem');
   await expect(products).toHaveCount(1);
   await expect(products.first()).toContainText('Acheté 2 fois');
@@ -94,6 +94,6 @@ test('une variante du nom compte pour le même produit', async ({ page }) => {
 test('une séance annulée disparaît de l’historique', async ({ page }) => {
   await shop(page, 'Courses', ['Lait'], day(1));
   await page.getByRole('button', { name: 'Annuler' }).click();
-  await page.goto('/#/historique');
+  await page.goto('./#/historique');
   await expect(page.getByText('Aucun achat pour l’instant.')).toBeVisible();
 });

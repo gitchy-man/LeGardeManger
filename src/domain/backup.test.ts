@@ -90,6 +90,74 @@ describe('fichier de sauvegarde', () => {
   });
 });
 
+describe('fichier de sauvegarde abîmé ou retouché', () => {
+  const withSession = (patch: Record<string, unknown>) => {
+    const backup = makeBackup(phone(), '0.4.0', 1);
+    return JSON.stringify({ ...backup, sessions: [{ ...backup.sessions[0], ...patch }] });
+  };
+
+  it('refuse une date hors de la plage des dates (l’historique planterait)', () => {
+    expect(() => parseBackup(withSession({ finishedAt: 1e17 }))).toThrow(/finishedAt » invalide/);
+  });
+
+  it('refuse une date à virgule ou un nombre d’articles négatif', () => {
+    expect(() => parseBackup(withSession({ finishedAt: 10.5 }))).toThrow(InvalidBackupError);
+    expect(() => parseBackup(withSession({ count: -1 }))).toThrow(/count » invalide/);
+  });
+
+  it('distingue un champ manquant d’un champ invalide', () => {
+    expect(() => parseBackup(withSession({ finishedAt: undefined }))).toThrow(/finishedAt » manquant/);
+    expect(() => parseBackup(withSession({ finishedAt: 'hier' }))).toThrow(/finishedAt » invalide/);
+  });
+
+  it('refuse un format 0, à virgule ou négatif', () => {
+    for (const format of [0, 1.5, -3]) {
+      const backup = { ...makeBackup(empty(), '0.4.0', 1), format };
+      expect(() => parseBackup(JSON.stringify(backup)), String(format)).toThrow(/Garde-Manger/);
+    }
+  });
+
+  it('ignore une date d’export hors plage au lieu de planter', () => {
+    const backup = { ...makeBackup(empty(), '0.4.0', 1), exportedAt: 1e17 };
+    expect(parseBackup(JSON.stringify(backup)).exportedAt).toBe(0);
+  });
+
+  it('refuse une clé de produit vide ou sans lettre ni chiffre', () => {
+    const backup = makeBackup(phone(), '0.4.0', 1);
+    for (const productKey of ['', '  ', '!!']) {
+      const text = JSON.stringify({ ...backup, items: [{ ...backup.items[0], productKey }] });
+      expect(() => parseBackup(text), JSON.stringify(productKey)).toThrow(/productKey » invalide/);
+    }
+  });
+
+  it('refuse une liste sans nom', () => {
+    const backup = makeBackup(phone(), '0.4.0', 1);
+    const text = JSON.stringify({ ...backup, lists: [{ ...backup.lists[0], name: ' ' }] });
+    expect(() => parseBackup(text)).toThrow(/name » invalide/);
+  });
+
+  it('renormalise une clé retouchée : « Lait » rejoint le produit « lait »', () => {
+    const backup = makeBackup(phone(), '0.4.0', 1);
+    const text = JSON.stringify({
+      ...backup,
+      products: [{ ...backup.products[0], key: 'Lait' }, backup.products[1]],
+      items: [{ ...backup.items[0], productKey: 'LAIT ' }],
+    });
+    const parsed = parseBackup(text);
+    expect(parsed.products[0].key).toBe('lait');
+    expect(parsed.items[0].productKey).toBe('lait');
+    const { add } = planImport(phone(), parsed);
+    expect(add.products).toEqual([]);
+    expect(add.items).toEqual([]);
+  });
+
+  it('un produit sans nom reprend celui de sa clé', () => {
+    const backup = makeBackup(phone(), '0.4.0', 1);
+    const text = JSON.stringify({ ...backup, products: [{ ...backup.products[0], label: '' }] });
+    expect(parseBackup(text).products[0].label).toBe('Lait');
+  });
+});
+
 describe('import (fusion sans rien écraser)', () => {
   it('dans une appli vide, tout est ajouté', () => {
     const { add, report } = planImport(empty(), phone());
@@ -138,5 +206,26 @@ describe('import (fusion sans rien écraser)', () => {
     expect(add.lists).toEqual([list('B', 'Courses')]);
     expect(add.items).toEqual([item('B', 'lait', { note: 'x2', checkedAt: 5 })]);
     expect(report.lists).toBe(1);
+  });
+
+  it('un article dont la liste n’existe nulle part est ignoré, sans être compté', () => {
+    const incoming = phone('B');
+    incoming.items.push(item('INCONNUE', 'sel'));
+    const { add, report } = planImport(empty(), incoming);
+    expect(add.items.map((i) => i.listId)).toEqual(['B']);
+    expect(report.items).toBe(1);
+  });
+
+  it('un article d’une liste présente seulement sur l’appareil est gardé', () => {
+    const incoming = { ...empty(), items: [item('L1', 'sel')] };
+    const { add } = planImport(phone('L1'), incoming);
+    expect(add.items).toEqual([item('L1', 'sel')]);
+  });
+
+  it('l’historique d’une liste supprimée est gardé', () => {
+    const incoming = { ...empty(), sessions: [session('S9', 'SUPPRIMEE')], purchases: [purchase('S9', 'SUPPRIMEE', 'sel')] };
+    const { add } = planImport(empty(), incoming);
+    expect(add.sessions).toHaveLength(1);
+    expect(add.purchases).toHaveLength(1);
   });
 });

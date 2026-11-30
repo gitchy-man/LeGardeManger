@@ -5,7 +5,7 @@ const box = (page: Page, name: string) => page.getByRole('checkbox', { name, exa
 const finishButton = (page: Page) => page.getByRole('button', { name: /Courses terminées/ });
 
 async function openCoursesWith(page: Page, names: string[]) {
-  await page.goto('/');
+  await page.goto('./');
   await page.getByRole('link', { name: /Courses/ }).click();
   const input = page.getByRole('textbox', { name: 'Article' });
   for (const name of names) {
