@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   calendarDaysBetween,
+  dueProducts,
   frequency,
   productStats,
   relativeDay,
@@ -91,5 +92,63 @@ describe('frequency', () => {
     [65, 'tous les ~2 mois'],
   ])('%f jours → %s', (days, expected) => {
     expect(frequency(days)).toBe(expected);
+  });
+});
+
+describe('dueProducts', () => {
+  // Lait : tous les 7 jours, dernier achat le 14 novembre.
+  const lait = [
+    { productKey: 'lait', at: at(11, 7) },
+    { productKey: 'lait', at: at(11, 14) },
+  ];
+  const none = new Set<string>();
+
+  it('propose un produit dont l’intervalle habituel est dépassé', () => {
+    expect(dueProducts(lait, none, at(11, 22))).toEqual([
+      { productKey: 'lait', lastAt: at(11, 14), averageIntervalDays: 7 },
+    ]);
+  });
+
+  it('propose le produit le jour même où l’intervalle est atteint', () => {
+    expect(dueProducts(lait, none, at(11, 21))).toHaveLength(1);
+  });
+
+  it('ne propose pas un produit encore dans les temps', () => {
+    expect(dueProducts(lait, none, at(11, 20))).toEqual([]);
+  });
+
+  it('ne propose jamais un produit acheté une seule fois', () => {
+    expect(dueProducts([{ productKey: 'sel', at: at(1, 1) }], none, now)).toEqual([]);
+  });
+
+  it('ne propose pas un produit déjà dans la liste', () => {
+    expect(dueProducts(lait, new Set(['lait']), at(11, 22))).toEqual([]);
+  });
+
+  it('le plus en retard d’abord, par rapport à son propre rythme', () => {
+    const purchases = [
+      ...lait, // 7 jours, 9 jours écoulés le 23 : 1,3 fois l'intervalle
+      { productKey: 'cafe', at: at(10, 20) },
+      { productKey: 'cafe', at: at(10, 30) }, // 10 jours, 24 jours écoulés : 2,4 fois
+      { productKey: 'riz', at: at(9, 1) },
+      { productKey: 'riz', at: at(10, 1) }, // 30 jours, 53 jours écoulés : 1,8 fois
+    ];
+    expect(dueProducts(purchases, none, now).map((p) => p.productKey)).toEqual(['cafe', 'riz', 'lait']);
+  });
+
+  it('5 propositions au plus', () => {
+    const purchases = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].flatMap((productKey) => [
+      { productKey, at: at(10, 1) },
+      { productKey, at: at(10, 8) },
+    ]);
+    expect(dueProducts(purchases, none, now)).toHaveLength(5);
+  });
+
+  it('deux achats le même jour ne font pas un produit « tous les 0 jours »', () => {
+    const purchases = [
+      { productKey: 'pain', at: at(11, 23, 8) },
+      { productKey: 'pain', at: at(11, 23, 9) },
+    ];
+    expect(dueProducts(purchases, none, at(11, 23, 10))).toEqual([]);
   });
 });

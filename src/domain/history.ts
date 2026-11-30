@@ -39,7 +39,39 @@ export function calendarDaysBetween(from: number, to: number): number {
   return Math.round((start(to) - start(from)) / DAY);
 }
 
-const capitalize = (s: string) => s.charAt(0).toLocaleUpperCase('fr') + s.slice(1);
+export interface DueProduct {
+  productKey: string;
+  lastAt: number;
+  averageIntervalDays: number;
+}
+
+/**
+ * « Bientôt à racheter » : produits achetés au moins deux fois dont l'intervalle habituel
+ * (arrondi au jour) est atteint, hors ceux déjà dans la liste. Les plus en retard
+ * par rapport à leur propre rythme d'abord.
+ */
+export function dueProducts(
+  purchases: Iterable<{ productKey: string; at: number }>,
+  keysInList: ReadonlySet<string>,
+  now: number,
+  limit = 5,
+): DueProduct[] {
+  return productStats(purchases)
+    .flatMap(({ productKey, lastAt, averageIntervalDays }) => {
+      if (averageIntervalDays === null || keysInList.has(productKey)) return [];
+      const interval = Math.round(averageIntervalDays);
+      // Deux achats le même jour ne donnent pas de rythme.
+      if (interval < 1) return [];
+      const elapsed = calendarDaysBetween(lastAt, now);
+      if (elapsed < interval) return [];
+      return [{ due: { productKey, lastAt, averageIntervalDays }, lateness: elapsed / averageIntervalDays }];
+    })
+    .sort((a, b) => b.lateness - a.lateness)
+    .slice(0, limit)
+    .map(({ due }) => due);
+}
+
+const capitalize =(s: string) => s.charAt(0).toLocaleUpperCase('fr') + s.slice(1);
 
 function dayMonth(at: number, now: number, weekday: boolean): string {
   const sameYear = new Date(at).getFullYear() === new Date(now).getFullYear();

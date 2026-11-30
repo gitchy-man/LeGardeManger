@@ -16,6 +16,7 @@ PWA de gestion de courses. Données locales (version A), hébergée sur GitHub P
 | A2 | Mode courses : cocher, décocher, "Courses terminées" | 4 articles, 3 cochés, 1 décoché, rechargement, validation : 2 partent dans l'historique, 2 restent | fait |
 | A3 | Historique : par séance, par produit, toutes listes confondues | Tests unitaires sur dates fixes ; vérification visuelle | fait |
 | A4 | Hors ligne complet, export et import JSON | Mode avion : ouvrir, cocher, valider ; aller-retour exporter, vider, importer | fait |
+| A5 | « Bientôt à racheter » : produits achetés au moins deux fois dont l'intervalle habituel est dépassé, proposés quand le champ est vide (5 au plus, un toucher ajoute) | Tests unitaires sur dates fixes ; Playwright : deux séances à 7 jours d'écart, 8 jours plus tard le produit est proposé, un toucher l'ajoute ; sur téléphone, propositions crédibles avec les vraies données | à tester sur téléphone |
 
 Pause : quelques semaines d'usage réel avant la version B.
 

@@ -449,3 +449,15 @@ button.big {
   flex: none;
   white-space: nowrap;
 }
+
+/* « Bientôt à racheter » */
+.due {
+  margin-top: 0.75rem;
+}
+
+.due h2 {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--muted);
+}

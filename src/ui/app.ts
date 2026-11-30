@@ -1,6 +1,7 @@
 import { html, nothing, render, type TemplateResult } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import { repeat } from 'lit-html/directives/repeat.js';
+import { dueProducts, frequency } from '../domain/history';
 import { suggestProducts, type Suggestion } from '../domain/suggest';
 import {
   InvalidNameError,
@@ -118,9 +119,9 @@ export function startApp(root: HTMLElement, store: Store, version: string): () =
     const route = state.route;
     const list = route.name === 'list' ? lists.find((l) => l.id === route.id) : undefined;
     const items = list ? await store.getItems(list.id) : [];
-    const [sessions, purchases] = isHistoryRoute(route)
-      ? await Promise.all([store.getSessions(), store.getAllPurchases()])
-      : [[], []];
+    const sessions = isHistoryRoute(route) ? await store.getSessions() : [];
+    // L'écran d'une liste en a besoin aussi, pour « Bientôt à racheter ».
+    const purchases = isHistoryRoute(route) || list ? await store.getAllPurchases() : [];
     // Préparées à l'avance : le partage doit partir tout de suite après le toucher (iPhone).
     const backupData = route.name === 'backup' ? await store.exportData() : undefined;
     if (seq !== loadSeq) return; // un chargement plus récent a pris le relais
@@ -384,6 +385,8 @@ export function startApp(root: HTMLElement, store: Store, version: string): () =
     // Un article coché reste à sa place (barré) : rien ne bouge sous le doigt.
     const items = [...state.items].sort((a, b) => collator.compare(labelOf(a), labelOf(b)));
     const checkedCount = items.filter((i) => i.checkedAt !== undefined).length;
+    // Seulement quand le champ est vide : en tapant, les suggestions habituelles prennent la place.
+    const due = state.query.trim() ? [] : dueProducts(state.purchases, keysInList, Date.now());
 
     return html`
       <main class="shell">
@@ -433,6 +436,23 @@ export function startApp(root: HTMLElement, store: Store, version: string): () =
                 </li>`,
               )}
             </ul>`
+          : nothing}
+
+        ${due.length
+          ? html`<section class="due">
+              <h2 id="due-title">Bientôt à racheter</h2>
+              <ul class="suggestions" aria-labelledby="due-title">
+                ${due.map((d) => {
+                  const label = state.products.get(d.productKey)?.label ?? d.productKey;
+                  return html`<li>
+                    <button type="button" @click=${() => void addItem(label, state.note)}>
+                      ${label}
+                      <small>${frequency(d.averageIntervalDays)}</small>
+                    </button>
+                  </li>`;
+                })}
+              </ul>
+            </section>`
           : nothing}
 
         <div class="message">
